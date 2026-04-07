@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digit Vision — Handwritten Digit Recognizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --glass-bg: rgba(255,255,255,0.07);
+    --glass-border: rgba(255,255,255,0.18);
+    --glass-shadow: 0 8px 60px rgba(0,0,0,0.4);
+    --accent: #63b3ed;
+    --accent2: #a78bfa;
+    --text: #e2e8f0;
+    --muted: rgba(226,232,240,0.5);
+  }
+
+  html, body {
+    min-height: 100vh;
+    font-family: 'Outfit', sans-serif;
+    background: #050812;
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(99,179,237,0.18) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 50% at 80% 80%, rgba(167,139,250,0.15) 0%, transparent 55%),
+      radial-gradient(ellipse 40% 40% at 50% 50%, rgba(16,185,129,0.08) 0%, transparent 50%);
+    animation: bgShift 12s ease-in-out infinite alternate;
+  }
+  @keyframes bgShift {
+    0%   { filter: hue-rotate(0deg); }
+    100% { filter: hue-rotate(30deg); opacity: 0.85; }
+  }
+
+  .orb {
+    position: fixed; border-radius: 50%; filter: blur(80px); z-index: 0; pointer-events: none;
+    animation: float 18s ease-in-out infinite;
+  }
+  .orb1 { width: 500px; height: 500px; background: rgba(99,179,237,0.12); top: -100px; left: -100px; animation-duration: 20s; }
+  .orb2 { width: 400px; height: 400px; background: rgba(167,139,250,0.1); bottom: -80px; right: -80px; animation-duration: 16s; animation-delay: -6s; }
+  .orb3 { width: 300px; height: 300px; background: rgba(16,185,129,0.08); top: 50%; left: 50%; transform: translate(-50%,-50%); animation-duration: 24s; animation-delay: -10s; }
+  @keyframes float {
+    0%,100% { transform: translateY(0) scale(1); }
+    50%      { transform: translateY(-40px) scale(1.07); }
+  }
+
+  .page {
+    position: relative; z-index: 1;
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 40px 20px 60px;
+    gap: 32px;
+  }
+
+  header { text-align: center; }
+  .logo-row {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    margin-bottom: 10px;
+  }
+  .logo-icon {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px;
+    box-shadow: 0 0 24px rgba(99,179,237,0.4);
+  }
+  h1 {
+    font-size: clamp(1.8rem, 5vw, 2.8rem);
+    font-weight: 700;
+    background: linear-gradient(135deg, #e2e8f0 30%, #a78bfa 80%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    letter-spacing: -0.02em;
+  }
+  .subtitle { font-size: 0.95rem; color: var(--muted); font-weight: 300; letter-spacing: 0.04em; }
+
+  .glass {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 24px;
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255,255,255,0.12);
+    transition: box-shadow 0.3s;
+  }
+  .glass:hover {
+    box-shadow: 0 8px 80px rgba(99,179,237,0.15), var(--glass-shadow), inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+
+  .main-card { width: 100%; max-width: 520px; padding: 36px; }
+
+  .upload-zone {
+    position: relative;
+    border: 2px dashed rgba(255,255,255,0.2);
+    border-radius: 18px;
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: rgba(255,255,255,0.03);
+    overflow: hidden;
+  }
+  .upload-zone::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(99,179,237,0.07), rgba(167,139,250,0.07));
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .upload-zone:hover::before, .upload-zone.dragover::before { opacity: 1; }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: rgba(99,179,237,0.5);
+    box-shadow: 0 0 30px rgba(99,179,237,0.12);
+  }
+  .upload-zone.dragover { transform: scale(1.01); }
+
+  .upload-icon {
+    font-size: 3rem; margin-bottom: 12px; display: block;
+    animation: pulse-icon 3s ease-in-out infinite;
+  }
+  @keyframes pulse-icon {
+    0%,100% { transform: scale(1); opacity: 0.8; }
+    50%      { transform: scale(1.08); opacity: 1; }
+  }
+  .upload-text { font-size: 1rem; color: var(--muted); margin-bottom: 6px; }
+  .upload-hint { font-size: 0.78rem; color: rgba(226,232,240,0.3); }
+  #file-input { display: none; }
+
+  .preview-wrap {
+    display: none; position: relative; margin-top: 20px;
+    border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--glass-border);
+  }
+  .preview-wrap img {
+    width: 100%; max-height: 260px; object-fit: contain;
+    display: block; background: rgba(0,0,0,0.3);
+  }
+  .preview-remove {
+    position: absolute; top: 8px; right: 8px;
+    width: 28px; height: 28px;
+    background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 50%; cursor: pointer; color: #fff; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(6px); transition: background 0.2s;
+  }
+  .preview-remove:hover { background: rgba(239,68,68,0.6); }
+
+  .btn-analyse {
+    width: 100%; margin-top: 22px; padding: 16px;
+    font-family: 'Outfit', sans-serif; font-size: 1rem; font-weight: 600; letter-spacing: 0.04em;
+    color: #fff;
+    background: linear-gradient(135deg, #3b82f6, #7c3aed);
+    border: none; border-radius: 14px; cursor: pointer;
+    position: relative; overflow: hidden;
+    transition: transform 0.15s, box-shadow 0.3s;
+    box-shadow: 0 4px 30px rgba(99,179,237,0.3);
+  }
+  .btn-analyse::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .btn-analyse:hover:not(:disabled)::after { opacity: 1; }
+  .btn-analyse:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 40px rgba(99,179,237,0.5); }
+  .btn-analyse:active:not(:disabled) { transform: translateY(0); }
+  .btn-analyse:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .result-card {
+    width: 100%; max-width: 520px; padding: 32px;
+    display: none;
+    animation: slideUp 0.5s cubic-bezier(.22,1,.36,1);
+    box-shadow: 0 0 0 1px rgba(99,179,237,0.2), 0 8px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.12);
+  }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-label {
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 18px;
+  }
+
+  .digit-showcase { display: flex; align-items: center; gap: 28px; margin-bottom: 28px; flex-wrap: wrap; }
+  .digit-big {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(4rem, 18vw, 6.5rem); font-weight: 700; line-height: 1;
+    background: linear-gradient(135deg, #fff 30%, var(--accent2) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    filter: drop-shadow(0 0 20px rgba(167,139,250,0.5));
+    animation: digitPop 0.5s cubic-bezier(.22,1,.36,1);
+  }
+  @keyframes digitPop {
+    from { transform: scale(0.4) rotate(-8deg); opacity: 0; }
+    to   { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .digit-meta { flex: 1; min-width: 140px; }
+  .confidence-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 8px; }
+  .confidence-val { font-size: 2rem; font-weight: 700; color: #10b981; font-family: 'Space Mono', monospace; }
+  .confidence-bar-wrap { margin-top: 10px; background: rgba(255,255,255,0.08); border-radius: 99px; height: 6px; overflow: hidden; }
+  .confidence-bar {
+    height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, #10b981, #3b82f6);
+    width: 0; transition: width 1s cubic-bezier(.22,1,.36,1);
+    box-shadow: 0 0 10px rgba(16,185,129,0.6);
+  }
+
+  .notes-box {
+    margin-bottom: 22px; padding: 12px 16px;
+    background: rgba(255,255,255,0.04); border-radius: 12px;
+    border-left: 3px solid var(--accent2);
+    font-size: 0.85rem; color: var(--muted); line-height: 1.5;
+  }
+
+  .top-k-title {
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 14px;
+  }
+  .bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .bar-digit { font-family: 'Space Mono', monospace; width: 22px; text-align: right; font-size: 0.9rem; color: var(--muted); }
+  .bar-track { flex: 1; background: rgba(255,255,255,0.06); border-radius: 99px; height: 8px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; width: 0; transition: width 1.1s cubic-bezier(.22,1,.36,1); }
+  .bar-fill.top { background: linear-gradient(90deg, #3b82f6, #a78bfa); }
+  .bar-fill.other { background: rgba(255,255,255,0.18); }
+  .bar-pct { width: 44px; text-align: right; font-size: 0.78rem; color: var(--muted); font-family: 'Space Mono', monospace; }
+
+  .spinner-wrap {
+    display: none; flex-direction: column; align-items: center; gap: 18px;
+    padding: 32px; text-align: center;
+  }
+  .spinner {
+    width: 52px; height: 52px;
+    border: 3px solid rgba(255,255,255,0.1);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner-text { font-size: 0.9rem; color: var(--muted); }
+
+  .error-box {
+    display: none;
+    background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 12px; padding: 16px;
+    font-size: 0.9rem; color: #fca5a5; margin-top: 16px;
+  }
+
+  footer { font-size: 0.72rem; color: rgba(226,232,240,0.25); text-align: center; letter-spacing: 0.05em; }
+
+  @media (max-width: 540px) {
+    .main-card, .result-card { padding: 24px 20px; }
+    .digit-big { font-size: 4rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+
+<div class="page">
+
+  <header>
+    <div class="logo-row">
+      <div class="logo-icon">🔢</div>
+      <h1>Digit Vision</h1>
+    </div>
+    <p class="subtitle">Upload a photo of a handwritten digit — AI will decode it instantly</p>
+  </header>
+
+  <div class="glass main-card">
+    <div class="upload-zone" id="drop-zone">
+      <span class="upload-icon">📷</span>
+      <p class="upload-text">Drop your image here or <strong style="color:var(--accent);cursor:pointer" onclick="document.getElementById('file-input').click()">browse files</strong></p>
+      <p class="upload-hint">JPG · PNG · WEBP — best with dark ink on light background</p>
+      <input type="file" id="file-input" accept="image/*">
+    </div>
+
+    <div class="preview-wrap" id="preview-wrap">
+      <img id="preview-img" src="" alt="Preview">
+      <button class="preview-remove" id="remove-btn" title="Remove">✕</button>
+    </div>
+
+    <div class="spinner-wrap" id="spinner">
+      <div class="spinner"></div>
+      <span class="spinner-text">Reading handwriting…</span>
+    </div>
+
+    <div class="error-box" id="error-box"></div>
+
+    <button class="btn-analyse" id="analyse-btn" disabled>✦ &nbsp;Recognise Digit</button>
+  </div>
+
+  <div class="glass result-card" id="result-card">
+    <div class="result-label">✦ Recognition Result</div>
+
+    <div class="digit-showcase">
+      <div class="digit-big" id="result-digit">–</div>
+      <div class="digit-meta">
+        <div class="confidence-label">Confidence</div>
+        <div class="confidence-val" id="conf-val">–%</div>
+        <div class="confidence-bar-wrap">
+          <div class="confidence-bar" id="conf-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes-box" id="notes-box"></div>
+
+    <div class="top-k-title">Probability Distribution — All Digits</div>
+    <div id="bars-container"></div>
+  </div>
+
+  <footer>Powered by Claude AI Vision &nbsp;·&nbsp; Digit Vision v1.0</footer>
+
+</div>
+
+<script>
+const dropZone    = document.getElementById('drop-zone');
+const fileInput   = document.getElementById('file-input');
+const previewWrap = document.getElementById('preview-wrap');
+const previewImg  = document.getElementById('preview-img');
+const removeBtn   = document.getElementById('remove-btn');
+const analyseBtn  = document.getElementById('analyse-btn');
+const spinner     = document.getElementById('spinner');
+const errorBox    = document.getElementById('error-box');
+const resultCard  = document.getElementById('result-card');
+const resultDigit = document.getElementById('result-digit');
+const confVal     = document.getElementById('conf-val');
+const confBar     = document.getElementById('conf-bar');
+const notesBox    = document.getElementById('notes-box');
+const barsContainer = document.getElementById('bars-container');
+
+let currentFile   = null;
+let currentBase64 = null;
+let currentType   = 'image/jpeg';
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('dragover');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadFile(f);
+});
+dropZone.addEventListener('click', (e) => {
+  if (e.target.tagName !== 'STRONG') fileInput.click();
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  currentFile = file;
+  currentType = file.type || 'image/jpeg';
+  const reader = new FileReader();
+  reader.onload = ev => {
+    currentBase64 = ev.target.result.split(',')[1];
+    previewImg.src = ev.target.result;
+    previewWrap.style.display = 'block';
+    analyseBtn.disabled = false;
+    hideResult(); hideError();
+  };
+  reader.readAsDataURL(file);
+}
+
+removeBtn.addEventListener('click', () => {
+  currentFile = null; currentBase64 = null;
+  previewImg.src = ''; previewWrap.style.display = 'none';
+  fileInput.value = ''; analyseBtn.disabled = true;
+  hideResult(); hideError();
+});
+
+analyseBtn.addEventListener('click', analyseImage);
+
+async function analyseImage() {
+  if (!currentBase64) return;
+  hideResult(); hideError();
+  analyseBtn.disabled = true;
+  spinner.style.display = 'flex';
+
+  const prompt = `You are a precise handwritten digit recognition AI. Examine the image carefully.
+
+Identify any handwritten digit(s) visible (0-9). If there are multiple digits, read them as a number.
+
+Respond ONLY with valid JSON, no markdown fences, no extra text:
+{
+  "display": "<the digit(s) you see, e.g. '7' or '42'>",
+  "primary_digit": <the single most prominent digit as integer, or first digit if multiple>,
+  "confidence": <float 0.0-1.0 for how confident you are>,
+  "all_scores": {
+    "0": <float>, "1": <float>, "2": <float>, "3": <float>, "4": <float>,
+    "5": <float>, "6": <float>, "7": <float>, "8": <float>, "9": <float>
+  },
+  "notes": "<brief observation about handwriting style, clarity, or any ambiguity>"
+}
+
+The all_scores should sum to approximately 1.0 and reflect genuine probability distribution.`;
+
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: currentType, data: currentBase64 } },
+            { type: "text", text: prompt }
+          ]
+        }]
+      })
+    });
+
+    const data = await response.json();
+    if (data.error) throw new Error(data.error.message || 'API error');
+
+    const rawText = data.content.map(b => b.text || '').join('');
+    const cleaned = rawText.replace(/```json|```/g, '').trim();
+    const result = JSON.parse(cleaned);
+    showResult(result);
+  } catch(err) {
+    showError('Could not analyse the image. ' + (err.message || 'Please try again with a clearer photo.'));
+  } finally {
+    spinner.style.display = 'none';
+    analyseBtn.disabled = false;
+  }
+}
+
+function showResult(r) {
+  resultCard.style.display = 'block';
+  resultDigit.textContent = r.display ?? String(r.primary_digit) ?? '?';
+
+  const pct = Math.round((r.confidence || 0) * 100);
+  confVal.textContent = pct + '%';
+  confVal.style.color = pct >= 80 ? '#10b981' : pct >= 55 ? '#f59e0b' : '#f87171';
+
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    confBar.style.width = pct + '%';
+  }));
+
+  notesBox.textContent = r.notes || '';
+  notesBox.style.display = r.notes ? 'block' : 'none';
+
+  barsContainer.innerHTML = '';
+  const scores = r.all_scores || {};
+  const primaryStr = String(r.primary_digit);
+
+  for (let d = 0; d <= 9; d++) {
+    const key = String(d);
+    const val = Math.max(0, Math.min(1, scores[key] ?? 0));
+    const p = Math.round(val * 100);
+    const isTop = key === primaryStr;
+
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `
+      <span class="bar-digit">${d}</span>
+      <div class="bar-track"><div class="bar-fill ${isTop ? 'top' : 'other'}" data-pct="${p}" style="width:0"></div></div>
+      <span class="bar-pct">${p}%</span>
+    `;
+    barsContainer.appendChild(row);
+  }
+
+  barsContainer.querySelectorAll('.bar-fill').forEach((el, i) => {
+    setTimeout(() => { el.style.width = el.dataset.pct + '%'; }, 80 + i * 60);
+  });
+}
+
+function hideResult() {
+  resultCard.style.display = 'none';
+  confBar.style.width = '0';
+  barsContainer.innerHTML = '';
+}
+function showError(msg) { errorBox.textContent = msg; errorBox.style.display = 'block'; }
+function hideError() { errorBox.style.display = 'none'; errorBox.textContent = ''; }
+</script>
+</body>
+</html>
